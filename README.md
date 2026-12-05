@@ -160,13 +160,13 @@ pytes_e_box:
   `1..16`.
 - **update_interval** (*Optional*, default `15s`): How often to poll the
   battery.
-- **poll_timeout** (***Required***): Maximum wait for the response to one
-  command (e.g. `4s`).
+- **poll_timeout** (*Optional*, default `4s`): Maximum wait for the response
+  to one command. Not used by the streaming `pylontech` driver.
 - **command_idle_time** (*Optional*, default `150ms`): Idle delay between two
   commands.
 - **max_retries** (*Optional*, default `2`): How often a command is resent
   after a timeout before the component moves on to the next one. Range
-  `0..10`.
+  `0..10`. Not used by the streaming `pylontech` driver.
 
 #### Diagnostic and system sensors
 
@@ -208,10 +208,10 @@ sensor:
 
 ### Configuration variables
 
-- **pytes_e_box_id** (***Required***): ID of the `pytes_e_box` hub when there
-  is more than one.
+- **pytes_e_box_id** (*Optional*): ID of the `pytes_e_box` hub. Only needed
+  when there is more than one.
 - **battery** (***Required***): Which battery to expose. `1` is the master,
-  `2..16` are child batteries.
+  `2..16` are child batteries. Must not be higher than `batteries:` of the hub.
 
 #### Battery-level sensors
 
@@ -269,8 +269,10 @@ text_sensor:
 
 ### Configuration variables
 
-- **pytes_e_box_id** (***Required***): ID of the `pytes_e_box` hub.
-- **battery** (***Required***): Which battery to expose (`1..16`).
+- **pytes_e_box_id** (*Optional*): ID of the `pytes_e_box` hub. Only needed
+  when there is more than one.
+- **battery** (***Required***): Which battery to expose (`1..16`, not higher
+  than `batteries:` of the hub).
 
 #### Battery-level text sensors
 
@@ -391,7 +393,12 @@ Upgrading from older versions
   sensor `device_time` instead.
 - `name:` directly under `battery:` or `cell:` is no longer accepted; give
   each sensor its own `name:`.
-- `command_idle_time` is now optional (default `150ms`).
+- `command_idle_time` is now optional (default `150ms`) and counts from the
+  end of the previous response.
+- `poll_timeout` is now optional (default `4s`).
+- When a polling cycle gets no valid data at all, the numeric sensors now
+  publish *unknown* instead of keeping the last value.
+- `battery:` higher than `batteries:` of the hub is now rejected at config time.
 
 
 <!-- LICENSE -->

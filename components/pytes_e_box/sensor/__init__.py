@@ -28,6 +28,7 @@ from .. import (
     CV_NUM_BATTERIES,
     CV_NUM_CELLS,
     PYTES_E_BOX_COMPONENT_SCHEMA,
+    validate_battery_in_range,
     UNIT_AMPERE_HOURS,
     PytesEBoxBatteryCellSensor,
     PytesEBoxBatterySensor,
@@ -149,6 +150,9 @@ CONFIG_SCHEMA = PYTES_E_BOX_COMPONENT_SCHEMA.extend(
         cv.Optional(CONF_CELL_ARRAYS): CELLS_ARRAYS_SCHEMA,
     }
 ).extend({cv.Optional(marker): schema for marker, schema in BAT_TYPES.items()})
+
+
+FINAL_VALIDATE_SCHEMA = validate_battery_in_range
 
 
 async def to_code(config):

@@ -5,6 +5,7 @@ from esphome.components import binary_sensor, uart
 # platform is loaded, so the ESPHome sensor component needs a different name.
 from esphome.components import sensor as sensor_comp
 import esphome.config_validation as cv
+import esphome.final_validate as fv
 from esphome.const import (
     CONF_ID,
     CONF_TYPE,
@@ -63,6 +64,19 @@ PytesEBoxBatterySensor = pytes_e_box_ns.class_("PytesEBoxBatterySensor", cg.Comp
 PytesEBoxBatteryCellSensor = pytes_e_box_ns.class_("PytesEBoxBatteryCellSensor", cg.Component)
 
 
+def validate_battery_in_range(config):
+    """Final validation for the sensor/text_sensor platforms: battery <= hub batteries."""
+    hub_conf = fv.full_config.get().get_config_for_path(
+        fv.full_config.get().get_path_for_id(config[CONF_PYTES_E_BOX_ID])[:-1]
+    )
+    if config[CONF_BATTERY] > hub_conf[CONF_BATTERIES_COMPONENT]:
+        raise cv.Invalid(
+            f"battery {config[CONF_BATTERY]} is higher than 'batteries: {hub_conf[CONF_BATTERIES_COMPONENT]}' "
+            f"of the hub '{config[CONF_PYTES_E_BOX_ID]}'",
+            path=[CONF_BATTERY],
+        )
+
+
 PYTES_E_BOX_COMPONENT_SCHEMA = cv.Schema(
     {
         cv.GenerateID(CONF_PYTES_E_BOX_ID): cv.use_id(PytesEBoxComponent),
@@ -96,13 +110,13 @@ HUB_SENSORS: dict[str, cv.Schema] = {
     ),
 }
 
-CONFIG_SCHEMA = cv.All(
+CONFIG_SCHEMA = (
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(PytesEBoxComponent),
             cv.Optional(CONF_TYPE, default="pytes_e_box"): cv.enum(BMS_TYPES, lower=True),
             cv.Required(CONF_BATTERIES_COMPONENT): CV_NUM_BATTERIES,
-            cv.Required(CONF_POLL_TIMEOUT): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_POLL_TIMEOUT, default="4s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_CMD_IDLE_TIME, default="150ms"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_MAX_RETRIES, default=2): cv.int_range(0, 10),
             cv.Optional(CONF_CONNECTED): binary_sensor.binary_sensor_schema(

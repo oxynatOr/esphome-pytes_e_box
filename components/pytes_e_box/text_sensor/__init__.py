@@ -11,6 +11,7 @@ from .. import (
     CV_NUM_BATTERIES,
     CV_NUM_CELLS,
     PYTES_E_BOX_COMPONENT_SCHEMA,
+    validate_battery_in_range,
     PytesEBoxBatteryCellTextSensor,
     PytesEBoxBatteryTextSensor,
 )
@@ -75,13 +76,15 @@ CELLS_ARRAYS_SCHEMA = cv.ensure_list(
 )
 
 CONFIG_SCHEMA = PYTES_E_BOX_COMPONENT_SCHEMA.extend(
-        {
-            cv.GenerateID(): cv.declare_id(PytesEBoxBatteryTextSensor),
-            cv.Required(CONF_BATTERY): CV_NUM_BATTERIES,
-            cv.Optional(CONF_CELL_ARRAYS): CELLS_ARRAYS_SCHEMA,
-        }
-    ).extend({cv.Optional(marker): text_sensor.text_sensor_schema() for marker in BAT_TYPES})
-           
+    {
+        cv.GenerateID(): cv.declare_id(PytesEBoxBatteryTextSensor),
+        cv.Required(CONF_BATTERY): CV_NUM_BATTERIES,
+        cv.Optional(CONF_CELL_ARRAYS): CELLS_ARRAYS_SCHEMA,
+    }
+).extend({cv.Optional(marker): text_sensor.text_sensor_schema() for marker in BAT_TYPES})
+
+FINAL_VALIDATE_SCHEMA = validate_battery_in_range
+
 
 async def to_code(config):
     paren = await cg.get_variable(config[CONF_PYTES_E_BOX_ID])
