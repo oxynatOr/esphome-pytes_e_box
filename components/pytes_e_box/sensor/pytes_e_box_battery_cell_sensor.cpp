@@ -44,5 +44,18 @@ void PytesEBoxBatteryCellSensor::on_cell_data(const BmsCellData *line) {
   }
 }
 
+void PytesEBoxBatteryCellSensor::on_cycle_end(bool ok) {
+  if (ok) {
+    return;
+  }
+  sensor::Sensor *all[] = {this->voltage_sensor_, this->current_sensor_, this->temperature_sensor_,
+                           this->coulomb_sensor_};
+  for (sensor::Sensor *s : all) {
+    if (s != nullptr) {
+      s->publish_state(NAN);
+    }
+  }
+}
+
 }  // namespace pytes_e_box
 }  // namespace esphome

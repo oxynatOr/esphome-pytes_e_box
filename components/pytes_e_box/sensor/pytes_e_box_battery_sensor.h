@@ -34,6 +34,7 @@ class PytesEBoxBatterySensor : public BmsListener, public Component {
   void on_battery_data(const BmsBatteryData *data) override;
   void on_cell_data(const BmsCellData *data) override;
   void on_cell_batch_complete(int bat_num) override;
+  void on_cycle_end(bool ok) override;
 
  protected:
   int bat_num_;

@@ -126,5 +126,28 @@ void PytesEBoxBatterySensor::on_cell_batch_complete(int bat_num) {
   this->cell_max_mv_ = NAN;
 }
 
+void PytesEBoxBatterySensor::on_cycle_end(bool ok) {
+  // Drop a partial min/max left over from an aborted "bat N" readout.
+  this->cell_min_mv_ = NAN;
+  this->cell_max_mv_ = NAN;
+  if (ok) {
+    return;
+  }
+  // Nothing valid arrived in this cycle: show "unknown" instead of stale values.
+  sensor::Sensor *all[] = {
+      this->voltage_sensor_,        this->current_sensor_,         this->temperature_sensor_,
+      this->temperature_low_sensor_, this->temperature_high_sensor_, this->mos_temperature_sensor_,
+      this->voltage_low_sensor_,    this->voltage_high_sensor_,    this->coulomb_sensor_,
+      this->soc_voltage_sensor_,    this->total_coulomb_sensor_,   this->real_coulomb_sensor_,
+      this->total_power_in_sensor_, this->total_power_out_sensor_, this->work_status_sensor_,
+      this->cell_count_sensor_,     this->power_sensor_,           this->cell_voltage_min_sensor_,
+      this->cell_voltage_max_sensor_, this->cell_voltage_delta_sensor_};
+  for (sensor::Sensor *s : all) {
+    if (s != nullptr) {
+      s->publish_state(NAN);
+    }
+  }
+}
+
 }  // namespace pytes_e_box
 }  // namespace esphome

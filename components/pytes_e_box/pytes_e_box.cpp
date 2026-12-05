@@ -16,7 +16,7 @@ void PytesEBoxComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "  Batteries: %d", this->batteries_in_system_);
   ESP_LOGCONFIG(TAG, "  Poll Timeout: %" PRIu32 " ms", this->polling_timeout_);
   ESP_LOGCONFIG(TAG, "  Command Idle Time: %" PRIu32 " ms", this->command_idle_time_);
-  ESP_LOGCONFIG(TAG, "  Max Retries: %u", this->max_retries_);
+  ESP_LOGCONFIG(TAG, "  Max Retries: %u", (unsigned) this->max_retries_);
   ESP_LOGCONFIG(TAG, "  Commands in Queue: %u", (unsigned) this->cmd_queue_.size());
   LOG_UPDATE_INTERVAL(this);
   LOG_BINARY_SENSOR("  ", "Connected", this->connected_binary_sensor_);
@@ -56,15 +56,18 @@ void PytesEBoxComponent::setup() {
     this->error_count_sensor_->publish_state(0);
   }
 
-  if (this->is_ready()) {
-    this->state_ = STATE_IDLE;
-    ESP_LOGCONFIG(TAG, "Device is ready to receive commands");
-  }
+  this->state_ = STATE_IDLE;
+  ESP_LOGCONFIG(TAG, "Device is ready to receive commands");
 }
 
 void PytesEBoxComponent::write_command_() {
   this->buffer_index_read_ = 0;
   this->buffer_index_write_ = 0;
+  // Drop lines of the previous response so a short answer can never be
+  // mistaken for fresh data.
+  for (auto &b : this->buffer_) {
+    b.clear();
+  }
   this->clear_uart_buffer();
   this->driver_->reset();
   this->write_str(this->cmd_queue_[this->command_queue_position_].command.c_str());
@@ -78,7 +81,7 @@ void PytesEBoxComponent::send_command_again_() {
   this->command_retries_++;
   ESP_LOGI(TAG, "Retrying command '%s' (%" PRIu32 "/%u)",
            this->cmd_queue_[this->command_queue_position_].command.c_str(), this->command_retries_,
-           this->max_retries_);
+           (unsigned) this->max_retries_);
   this->write_command_();
 }
 
@@ -149,14 +152,17 @@ void PytesEBoxComponent::finish_cycle_() {
       n_soc++;
     }
   }
-  if (this->total_current_sensor_ != nullptr && n_current > 0) {
-    this->total_current_sensor_->publish_state(current);
+  if (this->total_current_sensor_ != nullptr && (n_current > 0 || !this->cycle_ok_)) {
+    this->total_current_sensor_->publish_state(n_current > 0 ? current : NAN);
   }
-  if (this->total_power_sensor_ != nullptr && n_power > 0) {
-    this->total_power_sensor_->publish_state(power);
+  if (this->total_power_sensor_ != nullptr && (n_power > 0 || !this->cycle_ok_)) {
+    this->total_power_sensor_->publish_state(n_power > 0 ? power : NAN);
   }
-  if (this->average_soc_sensor_ != nullptr && n_soc > 0) {
-    this->average_soc_sensor_->publish_state(soc / n_soc);
+  if (this->average_soc_sensor_ != nullptr && (n_soc > 0 || !this->cycle_ok_)) {
+    this->average_soc_sensor_->publish_state(n_soc > 0 ? soc / n_soc : NAN);
+  }
+  for (BmsListener *listener : this->listeners_) {
+    listener->on_cycle_end(this->cycle_ok_);
   }
   this->reset_aggregates_();
   this->cycle_ok_ = false;
@@ -179,6 +185,7 @@ void PytesEBoxComponent::emit_(BmsEmit emit, int index) {
     }
   } else if (emit == BmsEmit::CELL) {
     const BmsCellData *data = &this->driver_->cell_data();
+    this->mark_success_();
     for (BmsListener *listener : this->listeners_) {
       listener->on_cell_data(data);
     }
@@ -194,6 +201,10 @@ void PytesEBoxComponent::update() {
   // loop_streaming_() parse whatever arrives, line by line.
   if (this->driver_ != nullptr && this->driver_->is_streaming()) {
     if (this->cycle_started_) {
+      if (!this->cycle_ok_) {
+        this->record_error_();
+        ESP_LOGW(TAG, "No valid data received during the last cycle");
+      }
       this->finish_cycle_();
     }
     this->cycle_started_ = true;
@@ -259,7 +270,6 @@ int PytesEBoxComponent::readline_(int readch) {
   }
   switch (readch) {
     case '\n':
-      break;
     case '\r': {
       int len = this->line_pos_;
       this->line_pos_ = 0;
@@ -274,13 +284,24 @@ int PytesEBoxComponent::readline_(int readch) {
   return -1;
 }
 
-/* only 1-line per run, otherwise we will block the component. */
+/* A few lines per run, otherwise we will block the component. */
 void PytesEBoxComponent::loop() {
   if (this->driver_ != nullptr && this->driver_->is_streaming()) {
     this->loop_streaming_();
     return;
   }
+  // Parsing is cheap, but one line per loop() made long responses take about a
+  // second and eat into poll_timeout. Process a small batch instead.
+  for (int i = 0; i < 8; i++) {
+    this->step_();
+    if (this->state_ != STATE_POLL_COMPLETE && this->state_ != STATE_POLL_DECODED &&
+        this->state_ != STATE_COMMAND && this->state_ != STATE_COMMAND_COMPLETE) {
+      break;
+    }
+  }
+}
 
+void PytesEBoxComponent::step_() {
   /** nothing to do, keep chilling */
   if (this->state_ == STATE_IDLE || this->state_ == STATE_WAIT) {
     return;
@@ -326,7 +347,7 @@ void PytesEBoxComponent::loop() {
     int index = this->cmd_queue_[this->command_queue_position_].index;
     BmsEmit emit = this->driver_->command_complete(this->last_cmd_, index);
     this->emit_(emit, index);
-    this->mark_success_();
+    this->last_poll_ = millis();  // command_idle_time counts from the end of the response
     this->state_ = STATE_SEND_NEXT_COMMAND;
     ESP_LOGVV(TAG, "Command Complete, switch to STATE_SEND_NEXT_COMMAND");
     return;
@@ -335,10 +356,6 @@ void PytesEBoxComponent::loop() {
   /** parse one response line and emit per-line data */
   if (this->state_ == STATE_COMMAND) {
     if (this->buffer_index_read_ != this->buffer_index_write_) {
-      if (this->last_cmd_ == CMD_NIL || this->last_cmd_ == CMD_ERROR) {
-        this->state_ = STATE_SEND_NEXT_COMMAND;
-        return;
-      }
       int index = this->cmd_queue_[this->command_queue_position_].index;
       BmsEmit emit = this->driver_->parse_line(this->last_cmd_, this->buffer_[this->buffer_index_read_], index);
       this->emit_(emit, index);
@@ -355,12 +372,19 @@ void PytesEBoxComponent::loop() {
 
   /** optional per-line preprocessing before parsing */
   if (this->state_ == STATE_POLL_DECODED) {
+    if (this->last_cmd_ == CMD_NIL || this->last_cmd_ == CMD_ERROR) {
+      this->record_error_();
+      this->retry_or_advance_();
+      return;
+    }
+    if (this->buffer_index_write_ <= 3) {
+      // Echo + header only (e.g. an absent battery): nothing to parse, and not an error.
+      ESP_LOGD(TAG, "Empty response for '%s'", this->cmd_queue_[this->command_queue_position_].command.c_str());
+      this->last_poll_ = millis();
+      this->state_ = STATE_SEND_NEXT_COMMAND;
+      return;
+    }
     if (this->buffer_index_read_ != this->buffer_index_write_) {
-      if (this->last_cmd_ == CMD_NIL || this->last_cmd_ == CMD_ERROR) {
-        this->record_error_();
-        this->retry_or_advance_();
-        return;
-      }
       if (!this->driver_->needs_line_preprocess(this->last_cmd_)) {
         this->state_ = STATE_COMMAND;
         ESP_LOGVV(TAG, "switch to STATE_COMMAND");

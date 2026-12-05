@@ -17,6 +17,7 @@ class PytesEBoxBatteryCellSensor : public BmsListener, public Component {
   SUB_SENSOR(coulomb)
 
   void on_cell_data(const BmsCellData *data) override;
+  void on_cycle_end(bool ok) override;
 
  protected:
   int bat_num_;
