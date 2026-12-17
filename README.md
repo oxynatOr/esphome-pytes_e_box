@@ -347,15 +347,18 @@ Include paths are relative to the YAML that includes them. From a file in
 use the GitHub form shown in the [hardware guide](documentation/PCB.md).
 
 The sub-device package assigns every entity to `device_id: battery_<n>`, so
-you have to declare those devices in your own YAML, one per battery:
+you have to declare those devices in your own YAML, one per battery. Since
+ESPHome 2026.12 each device also needs a `relation:` (`via` or `child`):
 
 ```yaml
 esphome:
   devices:
     - id: battery_1
       name: "Battery 1"
+      relation: via
     - id: battery_2
       name: "Battery 2"
+      relation: via
 ```
 
 
