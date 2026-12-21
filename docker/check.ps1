@@ -7,5 +7,6 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Docker is not running. Start Docker Desk
 docker run --rm --entrypoint bash `
   -v "${root}:/src:ro" `
   -v pytes-esphome-cache:/cache `
+  -v pytes-esphome-idf-cache:/root/.cache/esphome `
   ghcr.io/esphome/esphome:latest /src/docker/check.sh @Configs
 exit $LASTEXITCODE

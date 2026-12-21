@@ -6,6 +6,8 @@
 #include "pytes_e_box/pytes_e_box.h"
 #include "pytes_e_box/sensor/pytes_e_box_battery_cell_sensor.h"
 #include "pytes_e_box/sensor/pytes_e_box_battery_sensor.h"
+#include "pytes_e_box/text_sensor/pytes_e_box_battery_cell_text_sensor.h"
+#include "pytes_e_box/text_sensor/pytes_e_box_battery_text_sensor.h"
 
 uint32_t fake_millis = 1000;
 
@@ -148,6 +150,7 @@ static void test_no_answer_at_all() {
 
 static void test_late_response_is_not_assigned_to_next_battery() {
   Rig rig(BmsType::PYTES_E_BOX);
+  rig.hub.set_max_retries(0);
   rig.answer_everything();
   // "bat 1" is answered only after the hub gave up and moved on to "pwr 2".
   rig.replies["bat 1"] = "";
@@ -234,6 +237,121 @@ static void test_pylontech() {
   CHECK(std::isnan(rig.soc.state));
 }
 
+static void test_dead_link_is_detected_after_one_command() {
+  Rig rig(BmsType::PYTES_E_BOX);
+  rig.answer_everything();
+  rig.cycle();
+  CHECK(rig.connected.state);
+  rig.replies.clear();
+  rig.cycle(12500);  // 3 attempts of 4 s
+  CHECK(!rig.connected.state);
+  CHECK(std::isnan(rig.volt1.state));
+  CHECK(rig.sent.size() == 3);
+  CHECK_NEAR(rig.errors.state, 3);
+  // The next cycle starts normally once the console is back.
+  rig.answer_everything();
+  rig.cycle();
+  CHECK(rig.connected.state);
+  CHECK_NEAR(rig.volt1.state, 50.0f);
+}
+
+static void test_single_silent_command_does_not_abort() {
+  Rig rig(BmsType::PYTES_E_BOX);
+  rig.hub.set_max_retries(0);
+  rig.answer_everything();
+  rig.replies["pwr 1"] = "";
+  rig.cycle();
+  CHECK(rig.sent.size() == 5);
+  CHECK(rig.connected.state);
+  CHECK_NEAR(rig.cv2.state, 3.402f);
+}
+
+static void test_garbage_is_not_a_connection() {
+  Rig rig(BmsType::PYTES_E_BOX);
+  for (const char *cmd : {"pwr", "pwr 1", "pwr 2", "bat 1", "bat 2"})
+    rig.replies[cmd] = std::string(cmd) + "\r\n@\r\nUnknown command\r\nsee help\r\nfor details\r\n" + END;
+  rig.cycle();
+  CHECK(!rig.connected.state);
+  CHECK_NEAR(rig.errors.state, 2);  // pwr 1, pwr 2
+}
+
+static void test_parse_errors_are_counted() {
+  Rig rig(BmsType::PYTES_E_BOX);
+  rig.answer_everything();
+  rig.replies["pwr"] = pwr_reply(pwr_line(1, 50000, -2000, 80) + "2     51000  garbage\r\n");
+  rig.cycle();
+  CHECK_NEAR(rig.errors.state, 1);
+
+  Rig absent(BmsType::PYTES_E_BOX);
+  absent.answer_everything();
+  absent.replies["pwr"] = pwr_reply(pwr_line(1, 50000, -2000, 80) + "2     -      -      -      Absent\r\n");
+  absent.replies["pwr 2"] = std::string("pwr 2\r\n@\r\n-----\r\nPower 2 Absent\r\n") + END;
+  absent.replies["bat 2"] = std::string("bat 2\r\n@\r\n") + END;
+  absent.cycle();
+  CHECK_NEAR(absent.errors.state, 0);
+
+  Rig pylon(BmsType::PYLONTECH);
+  pylon.replies["pwr"] = "Power Volt Curr\r\r\n1 50548 8910 broken\r\r\n2 - - - - - - - Absent\r\r\n";
+  pylon.cycle();
+  CHECK_NEAR(pylon.errors.state, 1);
+}
+
+static void test_text_sensors_become_unknown() {
+  Rig rig(BmsType::PYTES_E_BOX);
+  PytesEBoxBatteryTextSensor text1(1), text2(2);
+  PytesEBoxBatteryCellTextSensor cell_text2(2, 0);
+  text_sensor::TextSensor base1, base2, fault2, cell_base2;
+  text1.set_base_state_text_sensor(&base1);
+  text2.set_base_state_text_sensor(&base2);
+  text2.set_system_fault_text_sensor(&fault2);
+  cell_text2.set_base_state_text_sensor(&cell_base2);
+  rig.hub.register_listener(&text1);
+  rig.hub.register_listener(&text2);
+  rig.hub.register_listener(&cell_text2);
+  rig.answer_everything();
+  rig.replies["pwr 2"] = std::string("pwr 2\r\n@\r\n-----\r\n System Fault    : 0x0\r\n") + END;
+  rig.cycle();
+  CHECK(base1.state == "Dischg");
+  CHECK(base2.state == "Dischg");
+  CHECK(fault2.state == "0x0");
+  CHECK(cell_base2.state == "Dischg");
+  rig.replies["pwr"] = pwr_reply(pwr_line(1, 50000, -2000, 80));
+  rig.replies["pwr 2"] = std::string("pwr 2\r\n@\r\n") + END;
+  rig.replies["bat 2"] = std::string("bat 2\r\n@\r\n") + END;
+  rig.cycle();
+  CHECK(base1.state == "Dischg");
+  CHECK(base2.state == "unknown");
+  CHECK(fault2.state == "unknown");
+  CHECK(cell_base2.state == "unknown");
+}
+
+static void test_details_parser() {
+  Rig rig(BmsType::PYTES_E_BOX);
+  PytesEBoxBatteryTextSensor text1(1);
+  text_sensor::TextSensor barcode, protect;
+  sensor::Sensor soc_volt, real, out, cells;
+  text1.set_barcode_text_sensor(&barcode);
+  text1.set_bat_protect_ena_text_sensor(&protect);
+  rig.bat1.set_soc_voltage_sensor(&soc_volt);
+  rig.bat1.set_real_coulomb_sensor(&real);
+  rig.bat1.set_total_power_out_sensor(&out);
+  rig.bat1.set_cell_count_sensor(&cells);
+  rig.hub.register_listener(&text1);
+  rig.answer_everything();
+  rig.replies["pwr 1"] = std::string("pwr 1\r\n@\r\n-----\r\n"
+                                     " SOC Voltage     : 50100  mV\r\n Real Coulomb    : 98398  mAH\r\n"
+                                     " Total Power Out : 36000000000 AS\r\n Bat Num         : 16\r\n"
+                                     " Barcode         : ABC123 X\r\n Bat Protect ENA : BOV BHV\r\n") +
+                         END;
+  rig.cycle();
+  CHECK_NEAR(soc_volt.state, 50.1f);
+  CHECK_NEAR(real.state, 98.398f);
+  CHECK(std::fabs(out.state - 10000000.0f) < 2);
+  CHECK_NEAR(cells.state, 16);
+  CHECK(barcode.state == "ABC123 X");
+  CHECK(protect.state == "BOV BHV");
+}
+
 int main() {
 #define RUN(test) \
   printf("%s\n", #test); \
@@ -247,6 +365,12 @@ int main() {
   RUN(test_lv1_cell_line);
   RUN(test_example_driver);
   RUN(test_pylontech);
+  RUN(test_dead_link_is_detected_after_one_command);
+  RUN(test_single_silent_command_does_not_abort);
+  RUN(test_garbage_is_not_a_connection);
+  RUN(test_parse_errors_are_counted);
+  RUN(test_text_sensors_become_unknown);
+  RUN(test_details_parser);
   printf(failures == 0 ? "OK\n" : "%d check(s) failed\n", failures);
   return failures == 0 ? 0 : 1;
 }

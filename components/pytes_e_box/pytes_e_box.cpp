@@ -207,6 +207,8 @@ void PytesEBoxComponent::emit_(BmsEmit emit, int index) {
     for (BmsListener *listener : this->listeners_) {
       listener->on_cell_batch_complete(index);
     }
+  } else if (emit == BmsEmit::INVALID) {
+    this->record_error_();
   }
 }
 
@@ -242,6 +244,7 @@ void PytesEBoxComponent::update() {
   }
   this->command_queue_position_ = 0;
   this->cycle_ok_ = false;
+  this->silent_timeouts_ = 0;
   if (!this->send_next_command_()) {
     ESP_LOGE(TAG, "Command queue is empty");
   }
@@ -329,6 +332,16 @@ void PytesEBoxComponent::step_() {
     if (this->rx_bytes_ == 0) {
       ESP_LOGW(TAG, "Timeout on command '%s' after %" PRIu32 " ms: no bytes received - check RX wiring/pin/GND",
                command, elapsed);
+      // The console echoes every command, so complete silence means the link is
+      // down. Skip the remaining commands instead of timing out on each of them.
+      this->silent_timeouts_++;
+      if (this->silent_timeouts_ >= std::max<uint32_t>(this->max_retries_ + 1, 2)) {
+        ESP_LOGW(TAG, "Console does not answer, aborting this polling cycle");
+        this->cycle_ok_ = false;
+        this->state_ = STATE_IDLE;
+        this->finish_cycle_();
+        return;
+      }
     } else {
       ESP_LOGW(TAG, "Timeout on command '%s' after %" PRIu32 " ms: %" PRIu32 " bytes received but no terminator",
                command, elapsed, this->rx_bytes_);
@@ -448,6 +461,7 @@ void PytesEBoxComponent::step_() {
     while (this->available()) {
       int c = this->read();
       this->rx_bytes_++;
+      this->silent_timeouts_ = 0;
       if (this->readline_(c) > 0) {
         this->buffer_[this->buffer_index_write_] = this->line_buf_;
         ESP_LOGV(TAG, "(%d) %s", this->buffer_index_write_, this->line_buf_);

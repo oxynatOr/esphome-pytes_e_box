@@ -59,6 +59,21 @@ class Sensor {
 };
 }  // namespace sensor
 
+namespace text_sensor {
+class TextSensor {
+ public:
+  std::string state;
+  bool has_state() const { return this->has_state_; }
+  void publish_state(const std::string &value) {
+    this->state = value;
+    this->has_state_ = true;
+  }
+
+ protected:
+  bool has_state_{false};
+};
+}  // namespace text_sensor
+
 namespace binary_sensor {
 class BinarySensor {
  public:
@@ -115,6 +130,12 @@ class UARTDevice {
 \
  public: \
   void set_##name##_sensor(esphome::sensor::Sensor *sensor) { this->name##_sensor_ = sensor; }
+#define SUB_TEXT_SENSOR(name) \
+ protected: \
+  esphome::text_sensor::TextSensor *name##_text_sensor_{nullptr}; \
+\
+ public: \
+  void set_##name##_text_sensor(esphome::text_sensor::TextSensor *sensor) { this->name##_text_sensor_ = sensor; }
 #define SUB_BINARY_SENSOR(name) \
  protected: \
   esphome::binary_sensor::BinarySensor *name##_binary_sensor_{nullptr}; \
@@ -133,5 +154,6 @@ __attribute__((format(printf, 2, 3))) inline void stub_log(const char *tag, cons
 #define ESP_LOGVV(...) stub_log(__VA_ARGS__)
 #define ESP_LOGCONFIG(...) stub_log(__VA_ARGS__)
 #define LOG_SENSOR(prefix, type, obj)
+#define LOG_TEXT_SENSOR(prefix, type, obj)
 #define LOG_BINARY_SENSOR(prefix, type, obj)
 #define LOG_UPDATE_INTERVAL(component)

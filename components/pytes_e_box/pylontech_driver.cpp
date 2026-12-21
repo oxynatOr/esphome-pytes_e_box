@@ -70,6 +70,15 @@ BmsEmit PylontechDriver::parse_line(BmsCommandId cmd, const std::string &line, i
     return BmsEmit::NONE;
   }
 
+  if (line.find("Absent") != std::string::npos) {
+    return BmsEmit::NONE;
+  }
+
+  auto invalid = [&]() {
+    ESP_LOGE(TAG, "invalid pwr line (battery %d): %s", first.value(), line.c_str());
+    return BmsEmit::INVALID;
+  };
+
   this->bat_ = {};
   this->bat_.bat_num = first.value();
 
@@ -93,35 +102,35 @@ BmsEmit PylontechDriver::parse_line(BmsCommandId cmd, const std::string &line, i
   auto skip = [&]() { get_token(cursor, tok, sizeof(tok)); };
 
   if (!next_int(this->bat_.voltage))
-    return BmsEmit::NONE;
+    return invalid();
   if (!next_int(this->bat_.current))
-    return BmsEmit::NONE;
+    return invalid();
   if (!next_int(this->bat_.temperature))
-    return BmsEmit::NONE;
+    return invalid();
   if (!next_int(this->bat_.temperature_low))
-    return BmsEmit::NONE;
+    return invalid();
   if (this->has_tlow_id_)
     skip();
   if (!next_int(this->bat_.temperature_high))
-    return BmsEmit::NONE;
+    return invalid();
   if (this->has_tlow_id_)
     skip();
   if (!next_int(this->bat_.voltage_low))
-    return BmsEmit::NONE;
+    return invalid();
   if (this->has_tlow_id_)
     skip();
   if (!next_int(this->bat_.voltage_high))
-    return BmsEmit::NONE;
+    return invalid();
   if (this->has_tlow_id_)
     skip();
   if (!next_str(this->bat_.base_state))
-    return BmsEmit::NONE;
+    return invalid();
   if (!next_str(this->bat_.voltage_state))
-    return BmsEmit::NONE;
+    return invalid();
   if (!next_str(this->bat_.current_state))
-    return BmsEmit::NONE;
+    return invalid();
   if (!next_str(this->bat_.temperature_state))
-    return BmsEmit::NONE;
+    return invalid();
 
   // Coulomb (SoC), trailing '%' stripped.
   get_token(cursor, tok, sizeof(tok));
@@ -133,7 +142,7 @@ BmsEmit PylontechDriver::parse_line(BmsCommandId cmd, const std::string &line, i
   }
   auto coul = parse_number<int>(std::string(tok));
   if (!coul.has_value())
-    return BmsEmit::NONE;
+    return invalid();
   this->bat_.coulomb = (float) coul.value();
 
   get_token(cursor, tok, sizeof(tok));
@@ -148,7 +157,7 @@ BmsEmit PylontechDriver::parse_line(BmsCommandId cmd, const std::string &line, i
   this->bat_.balance_temperature_state = tok;
 
   if (!next_int(this->bat_.mos_temperature))
-    return BmsEmit::NONE;
+    return invalid();
 
   return BmsEmit::BATTERY;
 }

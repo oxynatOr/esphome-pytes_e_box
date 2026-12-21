@@ -12,9 +12,9 @@ static const size_t LV1_STR_LEN = 16;
 
 // LV1 cell line: cell_num cell_volt cell_curr cell_tempr base volt curr temp coulomb%
 // (current is the 3rd column, between voltage and temperature).
-bool PytesLv1Driver::parse_bat_index_(const std::string &line, int index) {
+BmsEmit PytesLv1Driver::parse_bat_index_(const std::string &line, int index) {
   if (line.empty() || !isdigit((unsigned char) line[0])) {
-    return false;
+    return BmsEmit::NONE;
   }
 
   int cell_num = 0, cell_volt, cell_curr, cell_tempr, cell_coulomb;
@@ -27,7 +27,7 @@ bool PytesLv1Driver::parse_bat_index_(const std::string &line, int index) {
 
   if (parsed != 9) {
     ESP_LOGE(TAG, "invalid LV1 cell line: found %d of 9 items: %s", parsed, line.c_str());
-    return false;
+    return BmsEmit::INVALID;
   }
 
   this->cell_ = {};
@@ -41,7 +41,7 @@ bool PytesLv1Driver::parse_bat_index_(const std::string &line, int index) {
   this->cell_.voltage_state = volt_st;
   this->cell_.current_state = curr_st;
   this->cell_.temperature_state = temp_st;
-  return true;
+  return BmsEmit::CELL;
 }
 
 }  // namespace pytes_e_box

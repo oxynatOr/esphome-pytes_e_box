@@ -37,64 +37,50 @@ void PytesEBoxBatteryTextSensor::on_battery_data(const BmsBatteryData *line) {
     return;
   }
 
-  if (this->base_state_text_sensor_ != nullptr && !line->base_state.empty()) {
-    this->base_state_text_sensor_->publish_state(line->base_state);
-  }
-  if (this->voltage_state_text_sensor_ != nullptr && !line->voltage_state.empty()) {
-    this->voltage_state_text_sensor_->publish_state(line->voltage_state);
-  }
-  if (this->current_state_text_sensor_ != nullptr && !line->current_state.empty()) {
-    this->current_state_text_sensor_->publish_state(line->current_state);
-  }
-  if (this->temperature_state_text_sensor_ != nullptr && !line->temperature_state.empty()) {
-    this->temperature_state_text_sensor_->publish_state(line->temperature_state);
-  }
+  this->publisher_.publish(this->base_state_text_sensor_, line->base_state);
+  this->publisher_.publish(this->voltage_state_text_sensor_, line->voltage_state);
+  this->publisher_.publish(this->current_state_text_sensor_, line->current_state);
+  this->publisher_.publish(this->temperature_state_text_sensor_, line->temperature_state);
 
-  if (this->barcode_text_sensor_ != nullptr && !line->barcode.empty()) {
-    this->barcode_text_sensor_->publish_state(line->barcode);
-  }
-  if (this->dev_type_text_sensor_ != nullptr && !line->dev_type.empty()) {
-    this->dev_type_text_sensor_->publish_state(line->dev_type);
-  }
-  if (this->firm_version_text_sensor_ != nullptr && !line->firm_version.empty()) {
-    this->firm_version_text_sensor_->publish_state(line->firm_version);
-  }
-  if (this->coulomb_status_text_sensor_ != nullptr && !line->coulomb_status.empty()) {
-    this->coulomb_status_text_sensor_->publish_state(line->coulomb_status);
-  }
-  if (this->bat_status_text_sensor_ != nullptr && !line->bat_status.empty()) {
-    this->bat_status_text_sensor_->publish_state(line->bat_status);
-  }
-  if (this->cmos_status_text_sensor_ != nullptr && !line->cmos_status.empty()) {
-    this->cmos_status_text_sensor_->publish_state(line->cmos_status);
-  }
-  if (this->dmos_status_text_sensor_ != nullptr && !line->dmos_status.empty()) {
-    this->dmos_status_text_sensor_->publish_state(line->dmos_status);
-  }
-  if (this->bat_protect_ena_text_sensor_ != nullptr && !line->bat_protect_ena.empty()) {
-    this->bat_protect_ena_text_sensor_->publish_state(line->bat_protect_ena);
-  }
-  if (this->pwr_protect_ena_text_sensor_ != nullptr && !line->pwr_protect_ena.empty()) {
-    this->pwr_protect_ena_text_sensor_->publish_state(line->pwr_protect_ena);
-  }
-  if (this->bat_events_text_sensor_ != nullptr && !line->bat_events.empty()) {
-    this->bat_events_text_sensor_->publish_state(line->bat_events);
-  }
-  if (this->power_events_text_sensor_ != nullptr && !line->power_events.empty()) {
-    this->power_events_text_sensor_->publish_state(line->power_events);
-  }
-  if (this->system_fault_text_sensor_ != nullptr && !line->system_fault.empty()) {
-    this->system_fault_text_sensor_->publish_state(line->system_fault);
-  }
-  if (this->device_time_text_sensor_ != nullptr && !line->device_time.empty()) {
-    this->device_time_text_sensor_->publish_state(line->device_time);
-  }
-  if (this->balance_voltage_state_text_sensor_ != nullptr && !line->balance_voltage_state.empty()) {
-    this->balance_voltage_state_text_sensor_->publish_state(line->balance_voltage_state);
-  }
-  if (this->balance_temperature_state_text_sensor_ != nullptr && !line->balance_temperature_state.empty()) {
-    this->balance_temperature_state_text_sensor_->publish_state(line->balance_temperature_state);
-  }
+  this->publisher_.publish(this->barcode_text_sensor_, line->barcode);
+  this->publisher_.publish(this->dev_type_text_sensor_, line->dev_type);
+  this->publisher_.publish(this->firm_version_text_sensor_, line->firm_version);
+  this->publisher_.publish(this->coulomb_status_text_sensor_, line->coulomb_status);
+  this->publisher_.publish(this->bat_status_text_sensor_, line->bat_status);
+  this->publisher_.publish(this->cmos_status_text_sensor_, line->cmos_status);
+  this->publisher_.publish(this->dmos_status_text_sensor_, line->dmos_status);
+  this->publisher_.publish(this->bat_protect_ena_text_sensor_, line->bat_protect_ena);
+  this->publisher_.publish(this->pwr_protect_ena_text_sensor_, line->pwr_protect_ena);
+  this->publisher_.publish(this->bat_events_text_sensor_, line->bat_events);
+  this->publisher_.publish(this->power_events_text_sensor_, line->power_events);
+  this->publisher_.publish(this->system_fault_text_sensor_, line->system_fault);
+  this->publisher_.publish(this->device_time_text_sensor_, line->device_time);
+  this->publisher_.publish(this->balance_voltage_state_text_sensor_, line->balance_voltage_state);
+  this->publisher_.publish(this->balance_temperature_state_text_sensor_, line->balance_temperature_state);
+}
+
+void PytesEBoxBatteryTextSensor::on_cycle_end() {
+  this->publisher_.end_cycle({
+      this->base_state_text_sensor_,
+      this->voltage_state_text_sensor_,
+      this->current_state_text_sensor_,
+      this->temperature_state_text_sensor_,
+      this->barcode_text_sensor_,
+      this->dev_type_text_sensor_,
+      this->firm_version_text_sensor_,
+      this->coulomb_status_text_sensor_,
+      this->bat_status_text_sensor_,
+      this->cmos_status_text_sensor_,
+      this->dmos_status_text_sensor_,
+      this->bat_protect_ena_text_sensor_,
+      this->pwr_protect_ena_text_sensor_,
+      this->bat_events_text_sensor_,
+      this->power_events_text_sensor_,
+      this->system_fault_text_sensor_,
+      this->device_time_text_sensor_,
+      this->balance_voltage_state_text_sensor_,
+      this->balance_temperature_state_text_sensor_,
+  });
 }
 
 }  // namespace pytes_e_box

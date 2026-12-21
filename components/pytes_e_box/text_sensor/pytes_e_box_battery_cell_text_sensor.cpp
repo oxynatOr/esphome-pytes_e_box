@@ -29,18 +29,19 @@ void PytesEBoxBatteryCellTextSensor::on_cell_data(const BmsCellData *line) {
     return;
   }
 
-  if (this->base_state_text_sensor_ != nullptr && !line->base_state.empty()) {
-    this->base_state_text_sensor_->publish_state(line->base_state);
-  }
-  if (this->voltage_state_text_sensor_ != nullptr && !line->voltage_state.empty()) {
-    this->voltage_state_text_sensor_->publish_state(line->voltage_state);
-  }
-  if (this->current_state_text_sensor_ != nullptr && !line->current_state.empty()) {
-    this->current_state_text_sensor_->publish_state(line->current_state);
-  }
-  if (this->temperature_state_text_sensor_ != nullptr && !line->temperature_state.empty()) {
-    this->temperature_state_text_sensor_->publish_state(line->temperature_state);
-  }
+  this->publisher_.publish(this->base_state_text_sensor_, line->base_state);
+  this->publisher_.publish(this->voltage_state_text_sensor_, line->voltage_state);
+  this->publisher_.publish(this->current_state_text_sensor_, line->current_state);
+  this->publisher_.publish(this->temperature_state_text_sensor_, line->temperature_state);
+}
+
+void PytesEBoxBatteryCellTextSensor::on_cycle_end() {
+  this->publisher_.end_cycle({
+      this->base_state_text_sensor_,
+      this->voltage_state_text_sensor_,
+      this->current_state_text_sensor_,
+      this->temperature_state_text_sensor_,
+  });
 }
 
 }  // namespace pytes_e_box

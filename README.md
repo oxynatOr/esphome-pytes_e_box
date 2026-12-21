@@ -171,12 +171,15 @@ pytes_e_box:
 #### Diagnostic and system sensors
 
 - **connected** (*Optional*): Binary sensor (`connectivity`). `on` as soon as
-  the battery answers, `off` when a whole polling cycle got no answer at all.
+  the battery sends valid data, `off` when a whole polling cycle got none. If
+  the console is completely silent (e.g. a broken cable), the cycle is aborted
+  and this turns `off` after about `poll_timeout` x (`max_retries` + 1).
   It describes the console link, not the single batteries: if one battery of
-  the stack drops out, its sensors become *unknown* while this stays `on`.
+  the stack drops out, its sensors become *unknown* while this
+  stays `on`.
   All options from [Binary Sensor](https://esphome.io/components/binary_sensor/#config-binary-sensor).
-- **error_count** (*Optional*): Number of timeouts and unrecognized responses
-  since boot (`total_increasing`, diagnostic).
+- **error_count** (*Optional*): Number of timeouts, unrecognized responses and
+  data lines that could not be parsed since boot (`total_increasing`, diagnostic).
 - **total_current** (*Optional*): Sum of the current of all batteries, in A.
 - **total_power** (*Optional*): Sum of the power of all batteries, in W.
 - **average_soc** (*Optional*): Mean State of Charge of all batteries, in %.
@@ -416,7 +419,8 @@ Upgrading from older versions
   end of the previous response.
 - `poll_timeout` is now optional (default `4s`).
 - Numeric sensors that get no value in a polling cycle now publish *unknown*
-  instead of keeping the last value, e.g. when one battery drops out. The
+  instead of keeping the last value, e.g. when one battery drops out. Text
+  sensors change to the text `unknown` in the same case. The
   system totals are *unknown* as well until all configured batteries answer.
 - Custom drivers: `read_command()` has a new `index` parameter, and
   `header_lines()` tells the host how many lines precede the data (default 1).

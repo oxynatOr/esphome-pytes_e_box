@@ -34,12 +34,16 @@ class PytesDriver : public BmsDriver {
   void add_command_(std::vector<PollingCommand> &queue, const char *command, int index, BmsCommandId id);
 
   // pwr: one complete battery summary per line.
-  bool parse_pwr_line_(const std::string &line);
+  BmsEmit parse_pwr_line_(const std::string &line);
   // bat N: one cell per line. virtual so variants (e.g. LV1) can override just
   // the cell-line column layout while reusing the rest of the protocol.
-  virtual bool parse_bat_index_(const std::string &line, int index);
+  virtual BmsEmit parse_bat_index_(const std::string &line, int index);
   // pwr N: key:value spread across many lines, accumulated into bat_.
   void parse_pwr_index_(const std::string &line, int index);
+
+  // What the current "pwr N" response contained so far.
+  bool details_found_ = false;
+  bool details_absent_ = false;
 
   BmsBatteryData bat_{};
   BmsCellData cell_{};
