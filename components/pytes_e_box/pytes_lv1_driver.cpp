@@ -8,12 +8,12 @@ namespace esphome {
 namespace pytes_e_box {
 
 static const char *const TAG = "pytes_e_box";
-static const size_t LV1_STR_LEN = 60;
+static const size_t LV1_STR_LEN = 16;
 
 // LV1 cell line: cell_num cell_volt cell_curr cell_tempr base volt curr temp coulomb%
 // (current is the 3rd column, between voltage and temperature).
 bool PytesLv1Driver::parse_bat_index_(const std::string &line, int index) {
-  if (!isdigit(line[0])) {
+  if (line.empty() || !isdigit((unsigned char) line[0])) {
     return false;
   }
 
@@ -21,13 +21,12 @@ bool PytesLv1Driver::parse_bat_index_(const std::string &line, int index) {
   char base_st[LV1_STR_LEN], volt_st[LV1_STR_LEN], curr_st[LV1_STR_LEN], temp_st[LV1_STR_LEN];
 
   const int parsed = sscanf(                                            // NOLINT
-      line.c_str(), "%d %d %d %d %7s %7s %7s %7s %d%%",                 // NOLINT
+      line.c_str(), "%d %d %d %d %15s %15s %15s %15s %d%%",                 // NOLINT
       &cell_num, &cell_volt, &cell_curr, &cell_tempr, base_st,         // NOLINT
       volt_st, curr_st, temp_st, &cell_coulomb);                        // NOLINT
 
   if (parsed != 9) {
-    ESP_LOGE(TAG, "invalid LV1 cell line: found only %d, should be 9 items: %s", parsed,
-             line.substr(0, line.size() - 2).c_str());
+    ESP_LOGE(TAG, "invalid LV1 cell line: found %d of 9 items: %s", parsed, line.c_str());
     return false;
   }
 

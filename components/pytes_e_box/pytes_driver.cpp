@@ -11,7 +11,7 @@ namespace pytes_e_box {
 
 static const char *const TAG = "pytes_e_box";
 
-static const uint8_t STR_MIN_LEN = 8;
+static const uint8_t STR_MIN_LEN = 16;
 static const uint8_t STR_MAX_LEN = 60;
 
 // Same result as std::regex_replace(line, "(^\s|\s{2,})", ""): drop one leading
@@ -59,7 +59,7 @@ void PytesDriver::build_commands(std::vector<PollingCommand> &queue, int battery
   }
 }
 
-BmsCommandId PytesDriver::read_command(const std::string &line) {
+BmsCommandId PytesDriver::read_command(const std::string &line, int &index) {
   char cmd_[8] = {0};
   int no_ = -1;
   const int parsed = sscanf(line.c_str(), "PYTES>%7s %d", cmd_, &no_);
@@ -69,6 +69,7 @@ BmsCommandId PytesDriver::read_command(const std::string &line) {
       return CMD_ERROR;
     }
   }
+  index = no_ >= 1 ? no_ : 0;
   std::string command = cmd_;
   if ((command == "pwr") && (no_ == -1)) {
     return PYTES_PWR;
@@ -89,7 +90,7 @@ int PytesDriver::is_line_complete(const std::string &line) {
   if (line == "$$") {
     return 1;
   }
-  if (line == "Command completed successfully ") {
+  if (line.rfind("Command completed successfully", 0) == 0) {
     return 2;
   }
   return 0;
@@ -151,7 +152,7 @@ BmsEmit PytesDriver::command_complete(BmsCommandId cmd, int index) {
 }
 
 bool PytesDriver::parse_pwr_line_(const std::string &line) {
-  if (!isdigit(line[0]) || (line.find("Absent") != std::string::npos)) {
+  if (line.empty() || !isdigit((unsigned char) line[0]) || (line.find("Absent") != std::string::npos)) {
     return false;
   }
 
@@ -161,18 +162,17 @@ bool PytesDriver::parse_pwr_line_(const std::string &line) {
   char bv_st[STR_MIN_LEN], bt_st[STR_MIN_LEN], serial_st[STR_MAX_LEN], devtype_st[STR_MAX_LEN];
 
   const int parsed = sscanf(                                                                       // NOLINT
-      line.c_str(), "%d %d %d %d %d %d %d %d %7s %7s %7s %7s %d%% %d-%d-%d %d:%d:%d %7s %7s %59s %59s",  // NOLINT
+      line.c_str(), "%d %d %d %d %d %d %d %d %15s %15s %15s %15s %d%% %d-%d-%d %d:%d:%d %15s %15s %59s %59s",  // NOLINT
       &bat_num, &voltage, &current, &temperature, &tlow, &thigh, &vlow, &vhigh,                    // NOLINT
       base_st, volt_st, curr_st, temp_st, &coulomb, &date_a, &date_b, &date_c, &hour,             // NOLINT
       &minute, &sec, bv_st, bt_st, serial_st, devtype_st);                                         // NOLINT
 
   if (parsed != 23) {
-    ESP_LOGE(TAG, "invalid line: found only %d, should be 23 items. in line %d\n: %s", parsed, bat_num,
-             line.substr(0, line.size() - 2).c_str());
+    ESP_LOGE(TAG, "invalid pwr line: found %d of 23 items (battery %d): %s", parsed, bat_num, line.c_str());
     return false;
   }
   if (bat_num <= 0) {
-    ESP_LOGE(TAG, "invalid bat_num in line %s", line.substr(0, line.size() - 2).c_str());
+    ESP_LOGE(TAG, "invalid bat_num in line %s", line.c_str());
     return false;
   }
 
@@ -200,21 +200,20 @@ bool PytesDriver::parse_pwr_line_(const std::string &line) {
 }
 
 bool PytesDriver::parse_bat_index_(const std::string &line, int index) {
-  if (!isdigit(line[0])) {
+  if (line.empty() || !isdigit((unsigned char) line[0])) {
     return false;
   }
 
   int cell_num = 0, cell_volt, cell_tempr, cell_coulomb, cell_curr;
-  char base_st[STR_MAX_LEN], volt_st[STR_MAX_LEN], curr_st[STR_MAX_LEN], temp_st[STR_MAX_LEN];
+  char base_st[STR_MIN_LEN], volt_st[STR_MIN_LEN], curr_st[STR_MIN_LEN], temp_st[STR_MIN_LEN];
 
   const int parsed = sscanf(                                            // NOLINT
-      line.c_str(), "%d %d %d %7s %7s %7s %7s %d%% %d",                 // NOLINT
+      line.c_str(), "%d %d %d %15s %15s %15s %15s %d%% %d",                 // NOLINT
       &cell_num, &cell_volt, &cell_tempr, base_st, volt_st,            // NOLINT
       curr_st, temp_st, &cell_coulomb, &cell_curr);                     // NOLINT
 
   if (parsed != 9) {
-    ESP_LOGE(TAG, "invalid line: found only %d, should be 9 items. in line %d\n: %s", parsed, cell_num,
-             line.substr(0, line.size() - 2).c_str());
+    ESP_LOGE(TAG, "invalid cell line: found %d of 9 items (cell %d): %s", parsed, cell_num, line.c_str());
     return false;
   }
 
@@ -234,35 +233,35 @@ bool PytesDriver::parse_bat_index_(const std::string &line, int index) {
 
 void PytesDriver::parse_pwr_index_(const std::string &line, int index) {
   this->bat_.bat_num = index;
-  int v;
+  long long v;
   char buf[STR_MAX_LEN];
 
   if (line.rfind("SOC Voltage:", 0) == 0) {
-    if (sscanf(line.c_str(), "SOC Voltage: %dmV", &v) == 1)
+    if (sscanf(line.c_str(), "SOC Voltage: %lldmV", &v) == 1)
       this->bat_.soc_voltage = (float) v;
   }
   if (line.rfind("Total Coulomb:", 0) == 0) {
-    if (sscanf(line.c_str(), "Total Coulomb: %dmAS", &v) == 1)
+    if (sscanf(line.c_str(), "Total Coulomb: %lldmAS", &v) == 1)
       this->bat_.total_coulomb = (float) v;
   }
   if (line.rfind("Real Coulomb:", 0) == 0) {
-    if (sscanf(line.c_str(), "Real Coulomb: %dmAH", &v) == 1)
+    if (sscanf(line.c_str(), "Real Coulomb: %lldmAH", &v) == 1)
       this->bat_.real_coulomb = (float) v;
   }
   if (line.rfind("Total Power In:", 0) == 0) {
-    if (sscanf(line.c_str(), "Total Power In: %dAS", &v) == 1)
+    if (sscanf(line.c_str(), "Total Power In: %lldAS", &v) == 1)
       this->bat_.total_power_in = (float) v;
   }
   if (line.rfind("Work Status:", 0) == 0) {
-    if (sscanf(line.c_str(), "Work Status: %d", &v) == 1)
+    if (sscanf(line.c_str(), "Work Status: %lld", &v) == 1)
       this->bat_.work_status = (float) v;
   }
   if (line.rfind("Bat Num:", 0) == 0) {
-    if (sscanf(line.c_str(), " Bat Num: %d", &v) == 1)
+    if (sscanf(line.c_str(), " Bat Num: %lld", &v) == 1)
       this->bat_.cell_count = (float) v;
   }
   if (line.rfind("Total Power Out :", 0) == 0) {
-    if (sscanf(line.c_str(), "Total Power Out : %dAS ", &v) == 1)
+    if (sscanf(line.c_str(), "Total Power Out : %lldAS ", &v) == 1)
       this->bat_.total_power_out = (float) v;
   }
   if (line.rfind("Barcode:", 0) == 0) {

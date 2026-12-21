@@ -30,18 +30,15 @@ void PytesEBoxBatteryCellSensor::on_cell_data(const BmsCellData *line) {
     return;
   }
 
-  if (this->voltage_sensor_ != nullptr && !std::isnan(line->voltage)) {
-    this->voltage_sensor_->publish_state(line->voltage / 1000.0f);
-  }
-  if (this->current_sensor_ != nullptr && !std::isnan(line->current)) {
-    this->current_sensor_->publish_state(line->current / 1000.0f);
-  }
-  if (this->temperature_sensor_ != nullptr && !std::isnan(line->temperature)) {
-    this->temperature_sensor_->publish_state(line->temperature / 1000.0f);
-  }
-  if (this->coulomb_sensor_ != nullptr && !std::isnan(line->coulomb)) {
-    this->coulomb_sensor_->publish_state(line->coulomb);
-  }
+  this->publisher_.publish(this->voltage_sensor_, line->voltage / 1000.0f);
+  this->publisher_.publish(this->current_sensor_, line->current / 1000.0f);
+  this->publisher_.publish(this->temperature_sensor_, line->temperature / 1000.0f);
+  this->publisher_.publish(this->coulomb_sensor_, line->coulomb);
+}
+
+void PytesEBoxBatteryCellSensor::on_cycle_end() {
+  this->publisher_.end_cycle(
+      {this->voltage_sensor_, this->current_sensor_, this->temperature_sensor_, this->coulomb_sensor_});
 }
 
 }  // namespace pytes_e_box

@@ -30,7 +30,11 @@ class BmsListener {
   virtual void on_battery_data(const BmsBatteryData *data) {}
   virtual void on_cell_data(const BmsCellData *data) {}
   virtual void on_cell_batch_complete(int bat_num) {}
+  // Called once per finished polling cycle. Listeners should mark values that
+  // were not received in this cycle as unknown instead of keeping stale ones.
+  virtual void on_cycle_end() {}
   virtual void dump_config() {}
+  virtual ~BmsListener() = default;
 };
 
 class PytesEBoxComponent : public PollingComponent, public uart::UARTDevice {
@@ -61,9 +65,9 @@ class PytesEBoxComponent : public PollingComponent, public uart::UARTDevice {
   void clear_uart_buffer();
 
  protected:
-  int batteries_in_system_;
-  uint32_t polling_timeout_;
-  uint32_t command_idle_time_;
+  int batteries_in_system_{1};
+  uint32_t polling_timeout_{4000};
+  uint32_t command_idle_time_{150};
   uint8_t max_retries_{2};
   uint32_t last_poll_ = 0;
   uint32_t command_retries_ = 0;
@@ -115,6 +119,8 @@ class PytesEBoxComponent : public PollingComponent, public uart::UARTDevice {
   void retry_or_advance_();
 
   void loop_streaming_();
+  // One step of the request/response state machine (see loop()).
+  void step_();
 
   void emit_(BmsEmit emit, int index);
 

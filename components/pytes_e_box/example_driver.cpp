@@ -25,7 +25,7 @@ void ExampleDriver::build_commands(std::vector<PollingCommand> &queue, int batte
   }
 }
 
-BmsCommandId ExampleDriver::read_command(const std::string &line) {
+BmsCommandId ExampleDriver::read_command(const std::string &line, int &index) {
   // Recognize the echoed command, with or without the "EXAMPLE>" prompt.
   char cmd[8] = {0};
   int no = -1;
@@ -36,6 +36,7 @@ BmsCommandId ExampleDriver::read_command(const std::string &line) {
   if (n < 1) {
     return CMD_NIL;
   }
+  index = no >= 1 ? no : 0;
   if (std::string(cmd) == "stat") {
     return EX_STAT;
   }

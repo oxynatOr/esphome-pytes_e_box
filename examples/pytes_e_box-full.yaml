@@ -1,6 +1,8 @@
 # Snippet, not a complete device config: add it to your own device YAML.
 # It needs the `external_components:` entry from the README (Installation).
 # The include paths are relative to this file: keep the packages/ folder next to it.
+# GPIO5/GPIO6 fit e.g. ESP32-S3/C3/C6. On a classic ESP32, GPIO6 is used by the
+# flash: pick other pins there, such as GPIO17 (tx) and GPIO16 (rx).
 packages:
   pytes_ebox_1: !include 
     file: packages/pytesebox-monitor.yaml

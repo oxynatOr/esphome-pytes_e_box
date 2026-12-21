@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../pytes_e_box.h"
+#include "cycle_publisher.h"
 #include "esphome/components/sensor/sensor.h"
 
 namespace esphome {
@@ -17,10 +18,12 @@ class PytesEBoxBatteryCellSensor : public BmsListener, public Component {
   SUB_SENSOR(coulomb)
 
   void on_cell_data(const BmsCellData *data) override;
+  void on_cycle_end() override;
 
  protected:
   int bat_num_;
   int cell_num_;
+  CyclePublisher publisher_;
 };
 
 }  // namespace pytes_e_box

@@ -160,18 +160,20 @@ pytes_e_box:
   `1..16`.
 - **update_interval** (*Optional*, default `15s`): How often to poll the
   battery.
-- **poll_timeout** (***Required***): Maximum wait for the response to one
-  command (e.g. `4s`).
+- **poll_timeout** (*Optional*, default `4s`): Maximum wait for the response
+  to one command. Not used by the streaming `pylontech` driver.
 - **command_idle_time** (*Optional*, default `150ms`): Idle delay between two
   commands.
 - **max_retries** (*Optional*, default `2`): How often a command is resent
   after a timeout before the component moves on to the next one. Range
-  `0..10`.
+  `0..10`. Not used by the streaming `pylontech` driver.
 
 #### Diagnostic and system sensors
 
 - **connected** (*Optional*): Binary sensor (`connectivity`). `on` as soon as
   the battery answers, `off` when a whole polling cycle got no answer at all.
+  It describes the console link, not the single batteries: if one battery of
+  the stack drops out, its sensors become *unknown* while this stays `on`.
   All options from [Binary Sensor](https://esphome.io/components/binary_sensor/#config-binary-sensor).
 - **error_count** (*Optional*): Number of timeouts and unrecognized responses
   since boot (`total_increasing`, diagnostic).
@@ -179,7 +181,10 @@ pytes_e_box:
 - **total_power** (*Optional*): Sum of the power of all batteries, in W.
 - **average_soc** (*Optional*): Mean State of Charge of all batteries, in %.
 
-The system sensors are published once per polling cycle. All accept the
+The system sensors are published once per polling cycle. `total_current`,
+`total_power` and `average_soc` are *unknown* while any of the configured
+`batteries:` sends no data, so set `batteries:` to the number really present.
+All accept the
 standard ESPHome [sensor options](https://esphome.io/components/sensor/#config-sensor).
 
 
@@ -208,10 +213,10 @@ sensor:
 
 ### Configuration variables
 
-- **pytes_e_box_id** (***Required***): ID of the `pytes_e_box` hub when there
-  is more than one.
+- **pytes_e_box_id** (*Optional*): ID of the `pytes_e_box` hub. Only needed
+  when there is more than one.
 - **battery** (***Required***): Which battery to expose. `1` is the master,
-  `2..16` are child batteries.
+  `2..16` are child batteries. Must not be higher than `batteries:` of the hub.
 
 #### Battery-level sensors
 
@@ -269,8 +274,10 @@ text_sensor:
 
 ### Configuration variables
 
-- **pytes_e_box_id** (***Required***): ID of the `pytes_e_box` hub.
-- **battery** (***Required***): Which battery to expose (`1..16`).
+- **pytes_e_box_id** (*Optional*): ID of the `pytes_e_box` hub. Only needed
+  when there is more than one.
+- **battery** (***Required***): Which battery to expose (`1..16`, not higher
+  than `batteries:` of the hub).
 
 #### Battery-level text sensors
 
@@ -345,15 +352,18 @@ Include paths are relative to the YAML that includes them. From a file in
 use the GitHub form shown in the [hardware guide](documentation/PCB.md).
 
 The sub-device package assigns every entity to `device_id: battery_<n>`, so
-you have to declare those devices in your own YAML, one per battery:
+you have to declare those devices in your own YAML, one per battery. Since
+ESPHome 2026.12 each device also needs a `relation:` (`via` or `child`):
 
 ```yaml
 esphome:
   devices:
     - id: battery_1
       name: "Battery 1"
+      relation: via
     - id: battery_2
       name: "Battery 2"
+      relation: via
 ```
 
 
@@ -379,6 +389,16 @@ Notes & troubleshooting
   terminator handshake — there is no `pwr N` / `bat N` and no per-cell data.
 
 
+Development
+-----------
+
+Both scripts need a running Docker and mount the checkout read-only:
+
+- `docker/test.ps1`: host tests for the parsers and the polling logic
+  ([`tests/`](tests/)), takes seconds.
+- `docker/check.ps1`: compiles the example configs with ESPHome.
+
+
 Upgrading from older versions
 -----------------------------
 
@@ -391,7 +411,15 @@ Upgrading from older versions
   sensor `device_time` instead.
 - `name:` directly under `battery:` or `cell:` is no longer accepted; give
   each sensor its own `name:`.
-- `command_idle_time` is now optional (default `150ms`).
+- `command_idle_time` is now optional (default `150ms`) and counts from the
+  end of the previous response.
+- `poll_timeout` is now optional (default `4s`).
+- Numeric sensors that get no value in a polling cycle now publish *unknown*
+  instead of keeping the last value, e.g. when one battery drops out. The
+  system totals are *unknown* as well until all configured batteries answer.
+- Custom drivers: `read_command()` has a new `index` parameter, and
+  `header_lines()` tells the host how many lines precede the data (default 1).
+- `battery:` higher than `batteries:` of the hub is now rejected at config time.
 
 
 <!-- LICENSE -->

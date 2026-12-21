@@ -50,8 +50,13 @@ class BmsDriver {
   virtual bool is_streaming() const { return false; }
 
   // Identify which command an echoed prompt/header line belongs to. Return
-  // CMD_NIL/CMD_ERROR when the line is not a recognizable command echo.
-  virtual BmsCommandId read_command(const std::string &line) = 0;
+  // CMD_NIL/CMD_ERROR when the line is not a recognizable command echo. Set
+  // index to the battery number in the echo (0 = none): the host compares both
+  // with the command it sent and drops late answers to an earlier one.
+  virtual BmsCommandId read_command(const std::string &line, int &index) = 0;
+
+  // Number of lines before the first data line, including the command echo.
+  virtual int header_lines() const { return 1; }
 
   // Response terminator detection (0 = not complete, >0 = complete).
   virtual int is_line_complete(const std::string &line) = 0;

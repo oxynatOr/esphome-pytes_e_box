@@ -10,7 +10,9 @@ namespace pytes_e_box {
 class PytesDriver : public BmsDriver {
  public:
   void build_commands(std::vector<PollingCommand> &queue, int battery_count) override;
-  BmsCommandId read_command(const std::string &line) override;
+  BmsCommandId read_command(const std::string &line, int &index) override;
+  // Command echo, "@" and the table header.
+  int header_lines() const override { return 3; }
   int is_line_complete(const std::string &line) override;
   bool needs_line_preprocess(BmsCommandId cmd) override;
   void preprocess_line(BmsCommandId cmd, std::string &line) override;
