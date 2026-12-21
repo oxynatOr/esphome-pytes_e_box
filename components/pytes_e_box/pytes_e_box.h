@@ -30,10 +30,9 @@ class BmsListener {
   virtual void on_battery_data(const BmsBatteryData *data) {}
   virtual void on_cell_data(const BmsCellData *data) {}
   virtual void on_cell_batch_complete(int bat_num) {}
-  // Called once per finished polling cycle. ok == false means nothing valid was
-  // received, so listeners should mark their values as unknown instead of
-  // keeping stale ones.
-  virtual void on_cycle_end(bool ok) {}
+  // Called once per finished polling cycle. Listeners should mark values that
+  // were not received in this cycle as unknown instead of keeping stale ones.
+  virtual void on_cycle_end() {}
   virtual void dump_config() {}
   virtual ~BmsListener() = default;
 };

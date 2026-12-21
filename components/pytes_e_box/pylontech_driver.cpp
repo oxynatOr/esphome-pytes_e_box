@@ -44,7 +44,7 @@ void PylontechDriver::build_commands(std::vector<PollingCommand> &queue, int bat
 
 // Not used in streaming mode (the host splits lines on LF and never waits for a
 // terminator), but the interface requires them.
-BmsCommandId PylontechDriver::read_command(const std::string &line) { return CMD_NIL; }
+BmsCommandId PylontechDriver::read_command(const std::string &line, int &index) { return CMD_NIL; }
 int PylontechDriver::is_line_complete(const std::string &line) { return 0; }
 
 void PylontechDriver::reset() {

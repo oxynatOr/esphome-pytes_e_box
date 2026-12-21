@@ -20,7 +20,7 @@ class PylontechDriver : public BmsDriver {
  public:
   bool is_streaming() const override { return true; }
   void build_commands(std::vector<PollingCommand> &queue, int battery_count) override;
-  BmsCommandId read_command(const std::string &line) override;
+  BmsCommandId read_command(const std::string &line, int &index) override;
   int is_line_complete(const std::string &line) override;
   BmsEmit parse_line(BmsCommandId cmd, const std::string &line, int index) override;
   void reset() override;

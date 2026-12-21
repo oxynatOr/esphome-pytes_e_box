@@ -16,6 +16,8 @@ namespace pytes_e_box {
 //   1. Rename the class and files (e.g. SeplosDriver / seplos_driver.*).
 //   2. Replace the command strings in build_commands().
 //   3. Replace the prompt/echo recognition in read_command().
+//      Also report the battery number of the echo, and override header_lines()
+//      if there are more lines than the echo before the first data line.
 //   4. Replace the terminator(s) in is_line_complete().
 //   5. Replace the line parsing in parse_line() and map fields onto the
 //      normalized BmsBatteryData / BmsCellData model (see bms_data.h).
@@ -43,7 +45,7 @@ namespace pytes_e_box {
 class ExampleDriver : public BmsDriver {
  public:
   void build_commands(std::vector<PollingCommand> &queue, int battery_count) override;
-  BmsCommandId read_command(const std::string &line) override;
+  BmsCommandId read_command(const std::string &line, int &index) override;
   int is_line_complete(const std::string &line) override;
   BmsEmit parse_line(BmsCommandId cmd, const std::string &line, int index) override;
   void reset() override;

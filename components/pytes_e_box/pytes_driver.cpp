@@ -59,7 +59,7 @@ void PytesDriver::build_commands(std::vector<PollingCommand> &queue, int battery
   }
 }
 
-BmsCommandId PytesDriver::read_command(const std::string &line) {
+BmsCommandId PytesDriver::read_command(const std::string &line, int &index) {
   char cmd_[8] = {0};
   int no_ = -1;
   const int parsed = sscanf(line.c_str(), "PYTES>%7s %d", cmd_, &no_);
@@ -69,6 +69,7 @@ BmsCommandId PytesDriver::read_command(const std::string &line) {
       return CMD_ERROR;
     }
   }
+  index = no_ >= 1 ? no_ : 0;
   std::string command = cmd_;
   if ((command == "pwr") && (no_ == -1)) {
     return PYTES_PWR;

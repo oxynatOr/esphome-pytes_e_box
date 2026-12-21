@@ -172,6 +172,8 @@ pytes_e_box:
 
 - **connected** (*Optional*): Binary sensor (`connectivity`). `on` as soon as
   the battery answers, `off` when a whole polling cycle got no answer at all.
+  It describes the console link, not the single batteries: if one battery of
+  the stack drops out, its sensors become *unknown* while this stays `on`.
   All options from [Binary Sensor](https://esphome.io/components/binary_sensor/#config-binary-sensor).
 - **error_count** (*Optional*): Number of timeouts and unrecognized responses
   since boot (`total_increasing`, diagnostic).
@@ -179,7 +181,10 @@ pytes_e_box:
 - **total_power** (*Optional*): Sum of the power of all batteries, in W.
 - **average_soc** (*Optional*): Mean State of Charge of all batteries, in %.
 
-The system sensors are published once per polling cycle. All accept the
+The system sensors are published once per polling cycle. `total_current`,
+`total_power` and `average_soc` are *unknown* while any of the configured
+`batteries:` sends no data, so set `batteries:` to the number really present.
+All accept the
 standard ESPHome [sensor options](https://esphome.io/components/sensor/#config-sensor).
 
 
@@ -384,6 +389,16 @@ Notes & troubleshooting
   terminator handshake — there is no `pwr N` / `bat N` and no per-cell data.
 
 
+Development
+-----------
+
+Both scripts need a running Docker and mount the checkout read-only:
+
+- `docker/test.ps1`: host tests for the parsers and the polling logic
+  ([`tests/`](tests/)), takes seconds.
+- `docker/check.ps1`: compiles the example configs with ESPHome.
+
+
 Upgrading from older versions
 -----------------------------
 
@@ -399,8 +414,11 @@ Upgrading from older versions
 - `command_idle_time` is now optional (default `150ms`) and counts from the
   end of the previous response.
 - `poll_timeout` is now optional (default `4s`).
-- When a polling cycle gets no valid data at all, the numeric sensors now
-  publish *unknown* instead of keeping the last value.
+- Numeric sensors that get no value in a polling cycle now publish *unknown*
+  instead of keeping the last value, e.g. when one battery drops out. The
+  system totals are *unknown* as well until all configured batteries answer.
+- Custom drivers: `read_command()` has a new `index` parameter, and
+  `header_lines()` tells the host how many lines precede the data (default 1).
 - `battery:` higher than `batteries:` of the hub is now rejected at config time.
 
 
