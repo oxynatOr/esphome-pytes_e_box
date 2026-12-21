@@ -124,17 +124,19 @@ std::string PytesDriver::command_to_string(BmsCommandId cmd) {
 void PytesDriver::reset() {
   this->bat_ = {};
   this->cell_ = {};
+  this->details_found_ = false;
+  this->details_absent_ = false;
 }
 
 BmsEmit PytesDriver::parse_line(BmsCommandId cmd, const std::string &line, int index) {
   switch (cmd) {
     case PYTES_PWR:
-      return this->parse_pwr_line_(line) ? BmsEmit::BATTERY : BmsEmit::NONE;
+      return this->parse_pwr_line_(line);
     case PYTES_PWR_INDEX:
       this->parse_pwr_index_(line, index);
       return BmsEmit::NONE;
     case PYTES_BAT_INDEX:
-      return this->parse_bat_index_(line, index) ? BmsEmit::CELL : BmsEmit::NONE;
+      return this->parse_bat_index_(line, index);
     default:
       return BmsEmit::NONE;
   }
@@ -142,6 +144,13 @@ BmsEmit PytesDriver::parse_line(BmsCommandId cmd, const std::string &line, int i
 
 BmsEmit PytesDriver::command_complete(BmsCommandId cmd, int index) {
   if (cmd == PYTES_PWR_INDEX) {
+    if (!this->details_found_) {
+      if (this->details_absent_) {
+        return BmsEmit::NONE;
+      }
+      ESP_LOGE(TAG, "no known field in the response to 'pwr %d'", index);
+      return BmsEmit::INVALID;
+    }
     this->bat_.bat_num = index;
     return BmsEmit::BATTERY;
   }
@@ -151,9 +160,9 @@ BmsEmit PytesDriver::command_complete(BmsCommandId cmd, int index) {
   return BmsEmit::NONE;
 }
 
-bool PytesDriver::parse_pwr_line_(const std::string &line) {
+BmsEmit PytesDriver::parse_pwr_line_(const std::string &line) {
   if (line.empty() || !isdigit((unsigned char) line[0]) || (line.find("Absent") != std::string::npos)) {
-    return false;
+    return BmsEmit::NONE;
   }
 
   int bat_num = 0, voltage, current, temperature, tlow, thigh, vlow, vhigh, coulomb;
@@ -169,11 +178,11 @@ bool PytesDriver::parse_pwr_line_(const std::string &line) {
 
   if (parsed != 23) {
     ESP_LOGE(TAG, "invalid pwr line: found %d of 23 items (battery %d): %s", parsed, bat_num, line.c_str());
-    return false;
+    return BmsEmit::INVALID;
   }
   if (bat_num <= 0) {
     ESP_LOGE(TAG, "invalid bat_num in line %s", line.c_str());
-    return false;
+    return BmsEmit::INVALID;
   }
 
   this->bat_ = {};
@@ -196,12 +205,12 @@ bool PytesDriver::parse_pwr_line_(const std::string &line) {
   // Keep the date in the order the BMS prints it.
   snprintf(time_buf, sizeof(time_buf), "%02d-%02d-%02d %02d:%02d:%02d", date_a, date_b, date_c, hour, minute, sec);
   this->bat_.device_time = time_buf;
-  return true;
+  return BmsEmit::BATTERY;
 }
 
-bool PytesDriver::parse_bat_index_(const std::string &line, int index) {
+BmsEmit PytesDriver::parse_bat_index_(const std::string &line, int index) {
   if (line.empty() || !isdigit((unsigned char) line[0])) {
-    return false;
+    return BmsEmit::NONE;
   }
 
   int cell_num = 0, cell_volt, cell_tempr, cell_coulomb, cell_curr;
@@ -214,7 +223,7 @@ bool PytesDriver::parse_bat_index_(const std::string &line, int index) {
 
   if (parsed != 9) {
     ESP_LOGE(TAG, "invalid cell line: found %d of 9 items (cell %d): %s", parsed, cell_num, line.c_str());
-    return false;
+    return BmsEmit::INVALID;
   }
 
   this->cell_ = {};
@@ -228,90 +237,51 @@ bool PytesDriver::parse_bat_index_(const std::string &line, int index) {
   this->cell_.voltage_state = volt_st;
   this->cell_.current_state = curr_st;
   this->cell_.temperature_state = temp_st;
-  return true;
+  return BmsEmit::CELL;
 }
 
 void PytesDriver::parse_pwr_index_(const std::string &line, int index) {
   this->bat_.bat_num = index;
-  long long v;
-  char buf[STR_MAX_LEN];
+  if (line.find("Absent") != std::string::npos || line.find("absent") != std::string::npos) {
+    this->details_absent_ = true;
+  }
 
-  if (line.rfind("SOC Voltage:", 0) == 0) {
-    if (sscanf(line.c_str(), "SOC Voltage: %lldmV", &v) == 1)
-      this->bat_.soc_voltage = (float) v;
-  }
-  if (line.rfind("Total Coulomb:", 0) == 0) {
-    if (sscanf(line.c_str(), "Total Coulomb: %lldmAS", &v) == 1)
-      this->bat_.total_coulomb = (float) v;
-  }
-  if (line.rfind("Real Coulomb:", 0) == 0) {
-    if (sscanf(line.c_str(), "Real Coulomb: %lldmAH", &v) == 1)
-      this->bat_.real_coulomb = (float) v;
-  }
-  if (line.rfind("Total Power In:", 0) == 0) {
-    if (sscanf(line.c_str(), "Total Power In: %lldAS", &v) == 1)
-      this->bat_.total_power_in = (float) v;
-  }
-  if (line.rfind("Work Status:", 0) == 0) {
-    if (sscanf(line.c_str(), "Work Status: %lld", &v) == 1)
-      this->bat_.work_status = (float) v;
-  }
-  if (line.rfind("Bat Num:", 0) == 0) {
-    if (sscanf(line.c_str(), " Bat Num: %lld", &v) == 1)
-      this->bat_.cell_count = (float) v;
-  }
-  if (line.rfind("Total Power Out :", 0) == 0) {
-    if (sscanf(line.c_str(), "Total Power Out : %lldAS ", &v) == 1)
-      this->bat_.total_power_out = (float) v;
-  }
-  if (line.rfind("Barcode:", 0) == 0) {
-    if (sscanf(line.c_str(), " Barcode: %59[^\n\r]", buf) == 1)
-      this->bat_.barcode = buf;
-  }
-  if (line.rfind("Firm Version:", 0) == 0) {
-    if (sscanf(line.c_str(), "Firm Version: %59[^\n\r]", buf) == 1)
-      this->bat_.firm_version = buf;
-  }
-  if (line.rfind("Coul. Status:", 0) == 0) {
-    if (sscanf(line.c_str(), "Coul. Status: %59[^\n\r]", buf) == 1)
-      this->bat_.coulomb_status = buf;
-  }
-  if (line.rfind("Bat Status:", 0) == 0) {
-    if (sscanf(line.c_str(), "Bat Status: %59[^\n\r]", buf) == 1)
-      this->bat_.bat_status = buf;
-  }
-  if (line.rfind("CMOS Status:", 0) == 0) {
-    if (sscanf(line.c_str(), " CMOS Status: %59[^\n\r]", buf) == 1)
-      this->bat_.cmos_status = buf;
-  }
-  if (line.rfind("DMOS Status:", 0) == 0) {
-    if (sscanf(line.c_str(), " DMOS Status: %59[^\n\r]", buf) == 1)
-      this->bat_.dmos_status = buf;
-  }
-  if (line.rfind("Bat Protect ENA :", 0) == 0) {
-    if (sscanf(line.c_str(), " Bat Protect ENA : %59[^\n\r]", buf) == 1)
-      this->bat_.bat_protect_ena = buf;
-  }
-  if (line.rfind("Pwr Protect ENA :", 0) == 0) {
-    if (sscanf(line.c_str(), " Pwr Protect ENA : %59[^\n\r]", buf) == 1)
-      this->bat_.pwr_protect_ena = buf;
-  }
-  if (line.rfind("Bat Events:", 0) == 0) {
-    if (sscanf(line.c_str(), " Bat Events: %59[^\n\r]", buf) == 1)
-      this->bat_.bat_events = buf;
-  }
-  if (line.rfind("Power Events:", 0) == 0) {
-    if (sscanf(line.c_str(), " Power Events: %59[^\n\r]", buf) == 1)
-      this->bat_.power_events = buf;
-  }
-  if (line.rfind("System Fault:", 0) == 0) {
-    if (sscanf(line.c_str(), " System Fault: %59[^\n\r]", buf) == 1)
-      this->bat_.system_fault = buf;
-  }
-  if (line.rfind("DevType:", 0) == 0) {
-    if (sscanf(line.c_str(), " DevType: %59[^\n\r]", buf) == 1)
-      this->bat_.dev_type = buf;
-  }
+  // The prefixes are written the way collapse_whitespace() leaves them.
+  auto number = [&](const char *prefix, float &target) {
+    long long v;
+    if (line.rfind(prefix, 0) == 0 && sscanf(line.c_str() + strlen(prefix), "%lld", &v) == 1) {
+      target = (float) v;
+      this->details_found_ = true;
+    }
+  };
+  auto text = [&](const char *prefix, std::string &target) {
+    char buf[STR_MAX_LEN];
+    if (line.rfind(prefix, 0) == 0 && sscanf(line.c_str() + strlen(prefix), " %59[^\n\r]", buf) == 1) {
+      target = buf;
+      this->details_found_ = true;
+    }
+  };
+
+  number("SOC Voltage:", this->bat_.soc_voltage);
+  number("Total Coulomb:", this->bat_.total_coulomb);
+  number("Real Coulomb:", this->bat_.real_coulomb);
+  number("Total Power In:", this->bat_.total_power_in);
+  number("Work Status:", this->bat_.work_status);
+  number("Bat Num:", this->bat_.cell_count);
+  number("Total Power Out :", this->bat_.total_power_out);
+
+  text("Barcode:", this->bat_.barcode);
+  text("Firm Version:", this->bat_.firm_version);
+  text("Coul. Status:", this->bat_.coulomb_status);
+  text("Bat Status:", this->bat_.bat_status);
+  text("CMOS Status:", this->bat_.cmos_status);
+  text("DMOS Status:", this->bat_.dmos_status);
+  text("Bat Protect ENA :", this->bat_.bat_protect_ena);
+  text("Pwr Protect ENA :", this->bat_.pwr_protect_ena);
+  text("Bat Events:", this->bat_.bat_events);
+  text("Power Events:", this->bat_.power_events);
+  text("System Fault:", this->bat_.system_fault);
+  text("DevType:", this->bat_.dev_type);
 }
 
 }  // namespace pytes_e_box

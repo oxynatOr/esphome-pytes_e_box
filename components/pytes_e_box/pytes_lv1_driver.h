@@ -16,7 +16,7 @@ namespace pytes_e_box {
 // We therefore reuse PytesDriver and only override the cell-line parser.
 class PytesLv1Driver : public PytesDriver {
  protected:
-  bool parse_bat_index_(const std::string &line, int index) override;
+  BmsEmit parse_bat_index_(const std::string &line, int index) override;
 };
 
 }  // namespace pytes_e_box

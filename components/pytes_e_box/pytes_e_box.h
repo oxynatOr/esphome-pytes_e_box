@@ -82,6 +82,8 @@ class PytesEBoxComponent : public PollingComponent, public uart::UARTDevice {
 
   uint32_t rx_bytes_ = 0;
   uint32_t errors_ = 0;
+  // Timeouts in a row without a single received byte.
+  uint32_t silent_timeouts_ = 0;
   bool cycle_ok_ = false;
   bool cycle_started_ = false;
   float agg_voltage_[MAX_BATTERIES + 1];

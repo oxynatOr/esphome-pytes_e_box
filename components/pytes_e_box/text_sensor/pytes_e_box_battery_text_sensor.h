@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../pytes_e_box.h"
+#include "cycle_text_publisher.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 
 namespace esphome {
@@ -33,9 +34,11 @@ class PytesEBoxBatteryTextSensor : public BmsListener, public Component {
   SUB_TEXT_SENSOR(balance_temperature_state)
 
   void on_battery_data(const BmsBatteryData *data) override;
+  void on_cycle_end() override;
 
  protected:
   int bat_num_;
+  CycleTextPublisher publisher_;
 
 };
 

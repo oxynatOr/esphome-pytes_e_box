@@ -58,7 +58,7 @@ BmsEmit ExampleDriver::parse_line(BmsCommandId cmd, const std::string &line, int
   const int parsed = sscanf(line.c_str(), "V:%d I:%d T:%d SOC:%d", &voltage_mv, &current_ma, &temp_mc, &soc);
   if (parsed != 4) {
     ESP_LOGE(TAG, "example: expected 4 fields, got %d in: %s", parsed, line.c_str());
-    return BmsEmit::NONE;
+    return BmsEmit::INVALID;
   }
 
   // Map onto the normalized model. Scaling to engineering units happens in the
