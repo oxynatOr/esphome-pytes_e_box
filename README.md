@@ -395,7 +395,8 @@ Development
 Both scripts need a running Docker and mount the checkout read-only:
 
 - `docker/test.ps1`: host tests for the parsers and the polling logic
-  ([`tests/`](tests/)), takes seconds.
+  ([`tests/`](tests/)), takes seconds. GitHub Actions runs them for every pull
+  request and every push to `main`.
 - `docker/check.ps1`: compiles the example configs with ESPHome.
 
 
