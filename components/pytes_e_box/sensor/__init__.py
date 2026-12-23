@@ -13,6 +13,7 @@ from esphome.const import (
     DEVICE_CLASS_POWER,
     DEVICE_CLASS_VOLTAGE,
     STATE_CLASS_MEASUREMENT,
+    STATE_CLASS_TOTAL_INCREASING,
     UNIT_AMPERE,
     UNIT_CELSIUS,
     UNIT_PERCENT,
@@ -90,11 +91,11 @@ def _soc():
     )
 
 
-def _ampere_hours():
+def _ampere_hours(state_class=STATE_CLASS_MEASUREMENT):
     return sensor.sensor_schema(
         unit_of_measurement=UNIT_AMPERE_HOURS,
         accuracy_decimals=3,
-        state_class=STATE_CLASS_MEASUREMENT,
+        state_class=state_class,
     )
 
 
@@ -113,8 +114,8 @@ BAT_TYPES: dict[str, cv.Schema] = {
     CONF_CELLS: sensor.sensor_schema(accuracy_decimals=0),
     CONF_TOTAL_COULOMB: _ampere_hours(),
     CONF_REAL_COULOMB: _ampere_hours(),
-    CONF_TOTAL_POWER_IN: _ampere_hours(),
-    CONF_TOTAL_POWER_OUT: _ampere_hours(),
+    CONF_TOTAL_POWER_IN: _ampere_hours(STATE_CLASS_TOTAL_INCREASING),
+    CONF_TOTAL_POWER_OUT: _ampere_hours(STATE_CLASS_TOTAL_INCREASING),
     CONF_POWER: sensor.sensor_schema(
         unit_of_measurement=UNIT_WATT,
         accuracy_decimals=1,

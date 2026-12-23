@@ -78,6 +78,10 @@ microcontroller's. If nothing arrives, swap the two data wires.
 The UART must run at **115200 baud, 8N1** with both `tx_pin` and `rx_pin`
 set. Other settings are rejected at config time.
 
+Also set `rx_buffer_size: 1024` on the `uart:`, as in all examples. ESPHome's
+default of 256 bytes is full after about 22 ms at this speed. If the ESP is
+busy for longer, part of the response is lost.
+
 Pin numbering, a checklist for "nothing arrives" and a complete device YAML
 are in the [hardware guide](documentation/PCB.md).
 
@@ -238,7 +242,7 @@ sensor:
   (Pytes only).
 - **real_coulomb** (*Optional*): Real coulomb counter, in Ah (Pytes only).
 - **total_power_in** / **total_power_out** (*Optional*): Cumulative charge
-  in / out, in Ah (Pytes only).
+  in / out, in Ah (`total_increasing`, Pytes only).
 - **work_status** (*Optional*): Numeric work-status code (Pytes only).
 - **cell_count** (*Optional*): Number of cells reported by the battery
   (Pytes only).
@@ -411,6 +415,9 @@ Upgrading from older versions
   switches the unit of the history once.
 - `total_coulomb`, `real_coulomb`, `total_power_in` and `total_power_out` are
   now exact (no integer rounding), so the shown value can change slightly.
+- `total_power_in` and `total_power_out` now have the state class
+  `total_increasing` instead of `measurement`, because they are counters. Home
+  Assistant changes the long-term statistics of these two sensors accordingly.
 - The sensor `dev_datetime` was removed (it never got a value). Use the text
   sensor `device_time` instead.
 - `name:` directly under `battery:` or `cell:` is no longer accepted; give

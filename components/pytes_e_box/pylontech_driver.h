@@ -9,9 +9,9 @@ namespace pytes_e_box {
 //
 // Ported from the upstream ESPHome `pylontech` component. Unlike Pytes, the
 // Pylontech console is fire-and-forget: we send a single "pwr" per update and
-// then parse every line that arrives. There is no command-echo handshake and no
-// "$$" terminator, so this driver runs in the host's streaming mode
-// (is_streaming() == true).
+// then parse every line that arrives. Replies do end with "$$", but like the
+// upstream "pwr" parser this driver needs neither the command echo nor the
+// terminator, so it runs in the host's streaming mode (is_streaming() == true).
 //
 // One "pwr" returns one data line per battery (bat_num is in the line). A header
 // line (first token "Power") announces the column layout; newer firmware adds
